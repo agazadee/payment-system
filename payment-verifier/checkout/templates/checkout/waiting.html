@@ -1,0 +1,153 @@
+{% extends "checkout/base.html" %}
+
+{% block title %}Gözləmə{% endblock %}
+
+{% block content %}
+  <h1>Gözləyin</h1>
+  <p class="subtext">
+    Təsdiq prosesi gedir. 15 dəqiqə ərzində cavab gözlənilir.
+  </p>
+
+  <div class="verify-wrap">
+    <div class="spin" aria-hidden="true"></div>
+    <p id="countdownText" class="countdown">15:00</p>
+    <div class="bar" aria-hidden="true"><i id="progressFill"></i></div>
+
+    <div class="status-pill" id="statusPill">Təsdiqlənir…</div>
+
+    <div class="summary" style="width:100%; margin-top:10px">
+      <div class="item">
+        <div class="kv-title">Telefon</div>
+        <div class="kv-value" style="font-size:14px">{{ phone }}</div>
+      </div>
+      <div class="item">
+        <div class="kv-title">Məbləğ</div>
+        <div class="kv-value">{{ amount }} {{ currency }}</div>
+      </div>
+      <div class="item" style="grid-column: 1 / -1">
+        <div class="kv-title">Kart</div>
+        <div class="kv-value">{{ card_number }}</div>
+      </div>
+    </div>
+
+    <div class="hint" style="text-align:center; max-width:560px">
+      Backend tərəfdə verifikasiya logic-i sonradan əlavə olunacaq. Bu ekran yalnız gözləmə dizaynını göstərir.
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function pollPayment() {
+    try {
+        const response = await fetch("/api/payment/status/{{ tx_id }}/");
+        const data = await response.json();
+
+        if (data.status === "confirmed" && data.account_code) {
+            // Success: redirect + account_code session kimi saxla və ya göstər
+            localStorage.setItem("account_code", data.account_code);
+            window.location.href = "/success";
+        } else if (data.status === "unknown") {
+            window.location.href = "/error";
+        } else {
+            setTimeout(pollPayment, 2000);
+        }
+    } catch (err) {
+        console.error(err);
+        setTimeout(pollPayment, 5000);
+    }
+}
+
+pollPayment();
+</script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const countdownTotalSeconds = {{ countdown_total_seconds|default:900 }};
+      const deadlineEpoch = {{ countdown_deadline_epoch|default:0 }};
+      const countdownText = document.getElementById("countdownText");
+      const progressFill = document.getElementById("progressFill");
+      const statusPill = document.getElementById("statusPill");
+
+      const successUrl = "{% url 'checkout:success' %}";
+      const contactUrl = "{% url 'checkout:contact' %}";
+      const verifyUrl = "/api/payment/verify/";
+
+      function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(";").shift();
+        return null;
+      }
+
+      function formatTime(totalSeconds) {
+        const safe = Math.max(0, totalSeconds);
+        const mm = Math.floor(safe / 60);
+        const ss = safe % 60;
+        return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+      }
+
+      let done = false;
+
+      function render() {
+        const nowEpoch = Math.floor(Date.now() / 1000);
+        const remainingSec = Math.max(0, deadlineEpoch - nowEpoch);
+        countdownText.textContent = formatTime(remainingSec);
+
+        const ratio = (countdownTotalSeconds - remainingSec) / countdownTotalSeconds;
+        progressFill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+
+        if (remainingSec <= 0 && !done) {
+          done = true;
+          statusPill.textContent = "Yekun yoxlama…";
+          handleVerification();
+        }
+      }
+
+      async function handleVerification() {
+
+        try {
+          const csrf = getCookie("csrftoken");
+          const res = await fetch(verifyUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrf || "",
+            },
+            body: JSON.stringify({
+              amount: "{{ amount }}",
+              currency: "{{ currency }}",
+            }),
+            credentials: "same-origin",
+          });
+
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+
+          const ok = data?.success === true || data?.status === "success";
+          const err = data?.success === false || data?.status === "error";
+
+          if (ok) {
+            window.location.href = successUrl;
+            return;
+          }
+          if (err) {
+            window.location.href = contactUrl;
+            return;
+          }
+
+
+          window.location.href = contactUrl;
+        } catch (e) {
+          console.warn("Verify call failed, redirecting to contact:", e);
+          window.location.href = contactUrl;
+        }
+      }
+
+      render();
+      const timer = setInterval(render, 250);
+
+      setTimeout(() => clearInterval(timer), countdownTotalSeconds * 1000 + 2000);
+    });
+  </script>
+{% endblock %}
+

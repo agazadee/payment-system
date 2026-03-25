@@ -1,0 +1,30 @@
+{% load static %}
+<!doctype html>
+<html lang="az">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Payment Verifier{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'checkout/styles.css' %}" />
+    {% block head_extra %}{% endblock %}
+  </head>
+  <body>
+    <div class="app-bg"></div>
+    <div class="container">
+      <header class="topbar">
+        <div class="brand">Payment Verifier</div>
+      </header>
+
+      <main class="card">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>Demo UI</span>
+      </footer>
+    </div>
+
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
+

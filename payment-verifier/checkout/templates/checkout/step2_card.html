@@ -1,0 +1,118 @@
+{% extends "checkout/base.html" %}
+
+{% block title %}Kart məlumatı{% endblock %}
+
+{% block content %}
+  <h1>Kart məlumatı</h1>
+  <p class="subtext">
+    Məbləğ və telefon nömrəsi təsdiqlənib. 16 rəqəmli kart nomrəsini daxil edin.
+  </p>
+
+  <div class="summary">
+    <div class="item">
+      <div class="kv-title">Telefon</div>
+      <div class="kv-value">{{ phone }}</div>
+    </div>
+    <div class="item">
+      <div class="kv-title">Məbləğ</div>
+      <div class="kv-value">{{ amount }} {{ currency }}</div>
+    </div>
+  </div>
+
+  <form id="step2Form" method="post" action="{% url 'checkout:step_card' %}">
+    {% csrf_token %}
+
+    <div class="field">
+      <label class="label" for="card_display">Kart nömrəsi (16 rəqəm)</label>
+      <div class="row" style="align-items:center">
+        <input id="card_display" type="text" inputmode="numeric" autocomplete="cc-number" value="{{ default_card_number }}" placeholder="1234 5678 9012 3456" style="flex:1" />
+        <button id="copyBtn" type="button" class="btn btn-secondary" style="width:auto; min-width:98px">Copy</button>
+      </div>
+      <input type="hidden" id="card_number" name="card_number" />
+      <div id="copyState" class="hint">Yalnız rəqəmlər qəbul olunur. Mətn avtomatik 4-4 formatına salınır.</div>
+    </div>
+
+    <div id="cardError" class="error-box" style="display:none; margin-top:16px"></div>
+
+    <div style="height:16px"></div>
+
+    <button id="confirmBtn" class="btn" type="submit" disabled>
+      Təsdiq et
+    </button>
+  </form>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const inputDisplay = document.getElementById("card_display");
+      const hiddenNumber = document.getElementById("card_number");
+      const confirmBtn = document.getElementById("confirmBtn");
+      const copyBtn = document.getElementById("copyBtn");
+      const copyState = document.getElementById("copyState");
+      const form = document.getElementById("step2Form");
+      const cardError = document.getElementById("cardError");
+
+      const setError = (msg) => {
+        cardError.textContent = msg;
+        cardError.style.display = "block";
+      };
+      const clearError = () => {
+        cardError.textContent = "";
+        cardError.style.display = "none";
+      };
+
+      function formatCardNumber(digits) {
+        const groups = [];
+        for (let i = 0; i < digits.length; i += 4) {
+          groups.push(digits.slice(i, i + 4));
+        }
+        return groups.join(" ").trim();
+      }
+
+      function validate() {
+        clearError();
+        const digits = hiddenNumber.value || "";
+        const ok = digits.length === 16;
+        confirmBtn.disabled = !ok;
+      }
+
+      function syncCardInputs() {
+        const digitsOnly = (inputDisplay.value || "").replace(/\D/g, "").slice(0, 16);
+        hiddenNumber.value = digitsOnly;
+        inputDisplay.value = formatCardNumber(digitsOnly);
+      }
+
+      inputDisplay.addEventListener("input", () => {
+        syncCardInputs();
+        validate();
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        const raw = hiddenNumber.value || "";
+        if (raw.length !== 16) {
+          copyState.textContent = "Copy üçün əvvəlcə 16 rəqəm olmalıdır.";
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(raw);
+          copyState.textContent = "Kart nömrəsi kopyalandı.";
+        } catch (e) {
+          copyState.textContent = "Kopyalama alınmadı. Manual copy edin.";
+        }
+      });
+
+      form.addEventListener("submit", (e) => {
+        if ((hiddenNumber.value || "").length !== 16) {
+          e.preventDefault();
+          setError("Kart nomrəsi 16 rəqəm olmalıdır.");
+          return;
+        }
+      });
+
+      syncCardInputs();
+      validate();
+    });
+  </script>
+{% endblock %}
+

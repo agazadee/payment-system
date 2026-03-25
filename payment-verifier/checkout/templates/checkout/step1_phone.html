@@ -1,0 +1,165 @@
+{% extends "checkout/base.html" %}
+
+{% block title %}Telefon və məbləğ{% endblock %}
+
+{% block head_extra %}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@19.0.8/build/css/intlTelInput.css">
+{% endblock %}
+
+{% block content %}
+  <h1>Telefon nömrəniz</h1>
+  <p class="subtext">
+    Ödənişi təsdiqləmək üçün telefon nömrənizi və məbləği daxil edin. Ölkə kodları avtomatik seçilə bilir.
+  </p>
+
+  <form id="step1Form" method="post" action="{% url 'checkout:step_phone' %}">
+    {% csrf_token %}
+
+    <div class="field">
+      <label class="label" for="phone">Telefon nömrəsi</label>
+      <input id="phone" type="tel" autocomplete="tel" placeholder="+994 55 123 45 67" />
+      <input type="hidden" id="phone_full" name="phone_full" />
+      <div id="phoneHelp" class="hint">Hər ölkə üçün uyğun dial kodlar siyahıdan görünür.</div>
+    </div>
+
+    <div style="height:14px"></div>
+
+    <div class="field">
+      <label class="label">Valyuta</label>
+      <div class="radio-grid" role="radiogroup" aria-label="Valyuta">
+        <label class="radio-card">
+          <input type="radio" name="currency" value="USD" checked />
+          <span>USD</span>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="currency" value="TL" />
+          <span>TL</span>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="currency" value="AZN" />
+          <span>AZN</span>
+        </label>
+      </div>
+    </div>
+
+    <div style="height:14px"></div>
+
+    <div class="field">
+      <label class="label" for="amount">Məbləğ</label>
+      <input id="amount" name="amount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Məs: 100.00" required />
+    </div>
+
+    <div id="formError" class="error-box" style="display:none; margin-top:16px"></div>
+
+    <div style="height:16px"></div>
+
+    <button id="submitBtn" class="btn" type="submit" disabled>
+      Növbəti
+    </button>
+  </form>
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@19.0.8/build/js/intlTelInput.min.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const form = document.getElementById("step1Form");
+      const phoneInput = document.getElementById("phone");
+      const phoneFullInput = document.getElementById("phone_full");
+      const amountInput = document.getElementById("amount");
+      const submitBtn = document.getElementById("submitBtn");
+      const formError = document.getElementById("formError");
+
+      const currencyRadios = Array.from(document.querySelectorAll('input[name="currency"]'));
+      const setError = (msg) => {
+        formError.textContent = msg;
+        formError.style.display = "block";
+      };
+      const clearError = () => {
+        formError.textContent = "";
+        formError.style.display = "none";
+      };
+
+      let iti = null;
+      try {
+        if (window.intlTelInput) {
+          iti = window.intlTelInput(phoneInput, {
+            initialCountry: "az",
+            separateDialCode: true,
+            autoPlaceholder: "polite",
+            utilsScript: "https://cdn.jsdelivr.net/npm/intl-tel-input@19.0.8/build/js/utils.js",
+          });
+        }
+      } catch (e) {
+        iti = null;
+      }
+
+      function fallbackPhoneValid() {
+        const v = (phoneInput.value || "").trim();
+        const digits = v.replace(/\D/g, "");
+        // Minimal check: dial code ilə birlikdə ən az 8 rəqəm.
+        return digits.length >= 8;
+      }
+
+      function normalizePhoneForBackend() {
+        const v = (phoneInput.value || "").trim();
+        const digits = v.replace(/\D/g, "");
+        // Backend "+..." formatını gözləyir.
+        return digits ? `+${digits}` : "";
+      }
+
+      function getSelectedCurrency() {
+        const checked = currencyRadios.find(r => r.checked);
+        return checked ? checked.value : null;
+      }
+
+      function validate() {
+        clearError();
+        const amount = parseFloat(amountInput.value);
+        const currency = getSelectedCurrency();
+        const validPhone = iti ? iti.isValidNumber() : fallbackPhoneValid();
+        const ok = validPhone && Number.isFinite(amount) && amount > 0 && !!currency;
+        submitBtn.disabled = !ok;
+      }
+
+      phoneInput.addEventListener("blur", () => {
+        phoneFullInput.value = iti ? iti.getNumber() : normalizePhoneForBackend();
+        validate();
+      });
+      phoneInput.addEventListener("countrychange", () => {
+        phoneFullInput.value = iti ? iti.getNumber() : normalizePhoneForBackend();
+        validate();
+      });
+      amountInput.addEventListener("input", validate);
+      currencyRadios.forEach(r => r.addEventListener("change", validate));
+
+      form.addEventListener("submit", (e) => {
+        phoneFullInput.value = iti ? iti.getNumber() : normalizePhoneForBackend();
+        const amount = parseFloat(amountInput.value);
+        const currency = getSelectedCurrency();
+
+        const validPhone = iti ? iti.isValidNumber() : fallbackPhoneValid();
+        if (!validPhone) {
+          e.preventDefault();
+          setError("Telefon nömrəsini düzgün daxil edin (dial kodla birlikdə).");
+          return;
+        }
+        if (!Number.isFinite(amount) || amount <= 0) {
+          e.preventDefault();
+          setError("Məbləğ 0-dan böyük olmalıdır.");
+          return;
+        }
+        if (!currency) {
+          e.preventDefault();
+          setError("Valyuta seçin.");
+          return;
+        }
+        clearError();
+      });
+
+      validate();
+    });
+  </script>
+{% endblock %}
+

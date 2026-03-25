@@ -1,0 +1,6 @@
+Django==4.2.20
+djangorestframework
+drf-spectacular
+python-dotenv
+selenium
+
